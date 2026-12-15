@@ -10,7 +10,7 @@ jobs:
   archlinux-gcc:
     runs-on: ubuntu-22.04
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
     - name: Set permissions
@@ -51,7 +51,7 @@ jobs:
           "
     - name: Create/update release and upload packages
       if: github.ref == 'refs/heads/master'
-      uses: xresloader/upload-to-github-release@v1
+      uses: xresloader/upload-to-github-release@v1.6.2
       env:
         GITHUB_TOKEN: ${{ secrets.actionrelease }}
       with:
@@ -63,52 +63,27 @@ jobs:
         overwrite: true
         verbose: true
 
-  appimage-gcc-8:
+  archlinux-clang-fuzzing-tests:
     runs-on: ubuntu-22.04
     steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    - name: Set permissions
-      run: chmod 777 ${{ github.workspace }}
-    - name: Get version info
-      id: version
-      run: |
-        COMMIT_COUNT=$(git rev-list --count HEAD)
-        COMMIT_SHORT=$(git rev-parse --short HEAD)
-        echo "commit_count=$COMMIT_COUNT" >> $GITHUB_OUTPUT
-        echo "commit_short=$COMMIT_SHORT" >> $GITHUB_OUTPUT
-        echo "tag=commit-$COMMIT_COUNT" >> $GITHUB_OUTPUT
-        echo "pkgver=${COMMIT_COUNT}.${COMMIT_SHORT}" >> $GITHUB_OUTPUT
-    - name: Run the build process with Docker
+    - uses: actions/checkout@v7
+    - name: Build and run fuzzing tests with Docker
       run: |
         docker run --rm \
           -v ${{ github.workspace }}:/github/workspace \
-          muttleyxd/a3ul_appimage_build:latest \
+          muttleyxd/a3ul_archlinux_build:latest \
           bash -c "
-            set -eux
-            cd /github/workspace
-            tools/ci/packaging/appimage/build.sh /github/workspace /tmp/build /tmp/build
-            cp /tmp/build/*.AppImage /github/workspace
+            set -euxo pipefail
+            mkdir /tmp/build && cd /tmp/build
+            cmake /github/workspace -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS='-Werror' -DRUN_TESTS=ON -DDEVELOPER_MODE=ON -DRUN_TESTS_FUZZING=ON -DRUN_TESTS_UNIT=OFF
+            make -j\$(nproc)
+            ctest --output-on-failure
           "
-    - name: Create/update release and upload AppImage
-      if: github.ref == 'refs/heads/master'
-      uses: xresloader/upload-to-github-release@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.actionrelease }}
-      with:
-        file: "*.AppImage"
-        tag_name: ${{ steps.version.outputs.tag }}
-        release_name: "arma3-unix-launcher commit ${{ steps.version.outputs.commit_count }}"
-        draft: false
-        prerelease: false
-        overwrite: true
-        verbose: true
 
-  dayz-appimage-gcc-8:
+  appimage:
     runs-on: ubuntu-22.04
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
     - name: Set permissions
@@ -122,20 +97,28 @@ jobs:
         echo "commit_short=$COMMIT_SHORT" >> $GITHUB_OUTPUT
         echo "tag=commit-$COMMIT_COUNT" >> $GITHUB_OUTPUT
         echo "pkgver=${COMMIT_COUNT}.${COMMIT_SHORT}" >> $GITHUB_OUTPUT
-    - name: Run the build process with Docker
+    - name: Build AppImage Docker image
+      run: |
+        docker build \
+          -t a3ul_appimage_build:latest \
+          -f tools/ci/docker/Dockerfile.a3ul_appimage_build \
+          tools/ci
+    - name: Build Arma 3 and DayZ AppImages
       run: |
         docker run --rm \
           -v ${{ github.workspace }}:/github/workspace \
-          muttleyxd/a3ul_appimage_build:latest \
+          a3ul_appimage_build:latest \
           bash -c "
-            set -eux
+            set -euxo pipefail
             cd /github/workspace
-            tools/ci/packaging/appimage_dayz/build.sh /github/workspace /tmp/build /tmp/build
-            cp /tmp/build/*.AppImage /github/workspace
+            tools/ci/packaging/appimage/build.sh /github/workspace /tmp/build-arma /tmp/build-arma
+            tools/ci/packaging/appimage_dayz/build.sh /github/workspace /tmp/build-dayz /tmp/build-dayz
+            cp /tmp/build-arma/*.AppImage /github/workspace/
+            cp /tmp/build-dayz/*.AppImage /github/workspace/
           "
-    - name: Create/update release and upload AppImage
+    - name: Create/update release and upload AppImages
       if: github.ref == 'refs/heads/master'
-      uses: xresloader/upload-to-github-release@v1
+      uses: xresloader/upload-to-github-release@v1.6.2
       env:
         GITHUB_TOKEN: ${{ secrets.actionrelease }}
       with:

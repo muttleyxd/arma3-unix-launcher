@@ -80,6 +80,7 @@ function(setup_doctest)
     setup_library("${CHECK_SOURCE}"
                   NAME doctest
                   GIT_REPOSITORY https://github.com/onqtam/doctest.git
+                  GIT_TAG v2.4.12
                   HEADER_ONLY
                   )
     if (NOT TARGET doctest::doctest)

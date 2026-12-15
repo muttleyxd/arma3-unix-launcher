@@ -18,7 +18,7 @@ echo "=== Installing git and runtime dependencies (without signature verificatio
 sed -i 's/^SigLevel.*/SigLevel = Never/' /etc/pacman.conf
 # Update system first to avoid library mismatches
 pacman -Syu --noconfirm > /dev/null 2>&1
-pacman -S --noconfirm git curl tar fmt pugixml qt5-base qt5-svg 2>&1 | tail -10
+pacman -S --noconfirm git curl tar fmt pugixml spdlog qt6-base qt6-svg 2>&1 | tail -10
 
 echo "=== Fetching latest package from AUR ==="
 # Try to get the latest package from AUR
