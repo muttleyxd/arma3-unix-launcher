@@ -182,6 +182,36 @@ anotherNastyCaseIsNoValueJustSemicolon= ;)cpp";
     CHECK_EQ(mod_map, mod.KeyValue);
 }
 
+TEST_CASE_FIXTURE(ModTests, "LargeCppFile_ParsesQuicklyWithoutCrashing" * doctest::timeout(1.0))
+{
+    // Regression test: whitespace stripping used std::regex with a lookahead. With recursive
+    // regex executors (e.g. libstdc++ before GCC 16) this overflowed the stack on large files,
+    // such as the 13.7 KB license.cpp shipped by the "Simple Armbands" workshop mod (2778578325).
+    // With non-recursive executors it did not crash, but took quadratic time.
+    GIVEN("Mod path containing valid 'addons', 'mod.cpp' and a large 'license.cpp'")
+    {
+        std::filesystem::path const license_cpp_path = remove_stamina_path / "license.cpp";
+        std::string license_cpp;
+        while (license_cpp.size() < 32 * 1024)
+            license_cpp += "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.\r\n"
+                           "\tIN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY.\r\n\r\n";
+
+        REQUIRE_CALL(filesystemUtilsMock, Ls(remove_stamina_path, _)).TIMES(2).RETURN(
+            std::vector<std::string> {"addons", "license.cpp", "mod.cpp"});
+        REQUIRE_CALL(stdUtilsMock, FileReadAllText(license_cpp_path)).LR_RETURN(license_cpp);
+        REQUIRE_CALL(stdUtilsMock, FileReadAllText(remove_stamina_mod_cpp_path)).LR_RETURN(remove_stamina_mod_cpp);
+
+        WHEN("Mod is created")
+        {
+            Mod remove_stamina(remove_stamina_path);
+            THEN("It does not crash and mod.cpp values are parsed")
+            {
+                CHECK_EQ(remove_stamina_map, remove_stamina.KeyValue);
+            }
+        }
+    }
+}
+
 TEST_CASE_FIXTURE(ModTests, "IsWorkshopMod")
 {
     std::filesystem::path const workshop_path = "/workshop";
