@@ -1,30 +1,94 @@
-FROM muttleyxd/a3ul_ubuntu-16.04_build
+FROM ubuntu:22.04
 
-USER root
+ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update
-RUN apt-get install -y patchelf zsync pkg-config fuse libfuse2 libtool zlib1g-dev zlibc libjpeg-dev libpng-dev libxkbcommon-x11-0 libegl1-mesa libfontconfig1-dev autotools-dev automake xxdiff desktop-file-utils libglib2.0-dev libcairo2-dev libfuse-dev libssl-dev vim python2.7 python2.7-dev
+# Update image and install build/runtime/AppImage dependencies
+RUN apt-get update && apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        cmake \
+        curl \
+        desktop-file-utils \
+        file \
+        fuse \
+        git \
+        libcairo2-dev \
+        libcurl4-openssl-dev \
+        libdbus-1-3 \
+        libdbus-1-dev \
+        libegl1 \
+        libfontconfig1-dev \
+        libfuse-dev \
+        libfuse2 \
+        libglib2.0-dev \
+        libglu1-mesa-dev \
+        libjpeg-dev \
+        libpng-dev \
+        libssl-dev \
+        libtool \
+        libxcb-cursor0 \
+        libxcb-icccm4 \
+        libxcb-icccm4-dev \
+        libxcb-image0 \
+        libxcb-image0-dev \
+        libxcb-keysyms1 \
+        libxcb-keysyms1-dev \
+        libxcb-render-util0 \
+        libxcb-render-util0-dev \
+        libxcb-shape0 \
+        libxcb-xinerama0 \
+        libxcb-xinerama0-dev \
+        libxkbcommon-x11-0 \
+        mesa-common-dev \
+        p7zip-full \
+        patchelf \
+        pkg-config \
+        python3 \
+        python3-pip \
+        wget \
+        zlib1g-dev \
+        zsync && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
-# Qt appimage stuff
-RUN apt-get install -y libxcb-icccm4 libxcb-icccm4-dev libxcb-image0-dev libxcb-image0 libxcb-keysyms1 libxcb-keysyms1-dev libxcb-render-util0 libxcb-render-util0-dev libxcb-xinerama0 libxcb-xinerama0-dev
+# Install py7zr and aqtinstall, then install Qt 6.10.2
+RUN pip3 install --upgrade pip requests && \
+    pip3 install py7zr lxml semantic_version urllib3 aqtinstall
+RUN aqt install-qt linux desktop 6.10.2 linux_gcc_64 \
+    --archives qtbase qtsvg icu \
+    -b https://mirrors.ocf.berkeley.edu/qt/ \
+    -O /qt
 
-# Install boost
-RUN mkdir /tmp/boost && cd /tmp/boost && wget https://boostorg.jfrog.io/artifactory/main/release/1.78.0/source/boost_1_78_0.tar.gz && tar xf boost_1_78_0.tar.gz && cd boost_1_78_0 && ./bootstrap.sh --prefix=/usr && ./b2 install --prefix=/usr
+# Install nlohmann-json and doctest headers
+RUN mkdir -p /usr/include/nlohmann /usr/include/doctest && \
+    curl -fsSL -o /usr/include/nlohmann/json.hpp \
+        https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp && \
+    curl -fsSL -o /usr/include/doctest/doctest.h \
+        https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h && \
+    chmod 644 /usr/include/nlohmann/json.hpp /usr/include/doctest/doctest.h
 
-ADD https://raw.githubusercontent.com/muttleyxd/docker-linuxdeploy/master/entrypoint.sh /
-ADD https://raw.githubusercontent.com/muttleyxd/docker-linuxdeploy/master/install-appimagekit.sh /
-ADD https://raw.githubusercontent.com/muttleyxd/docker-linuxdeploy/master/install-linuxdeploy.sh /
-ADD https://raw.githubusercontent.com/muttleyxd/docker-linuxdeploy/master/install-linuxdeploy-plugin-appimage.sh /
-ADD https://raw.githubusercontent.com/muttleyxd/docker-linuxdeploy/master/install-linuxdeploy-qt.sh /
-ADD https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-conda/master/linuxdeploy-plugin-conda.sh /usr/local/bin/linuxdeploy-plugin-conda.sh
+# Install prebuilt linuxdeploy and AppImage tools
+RUN curl -fsSL -o /usr/local/bin/linuxdeploy \
+        https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage && \
+    curl -fsSL -o /usr/local/bin/linuxdeploy-plugin-qt \
+        https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage && \
+    curl -fsSL -o /usr/local/bin/linuxdeploy-plugin-appimage \
+        https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage && \
+    curl -fsSL -o /usr/local/bin/appimagetool \
+        https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage && \
+    chmod +x /usr/local/bin/linuxdeploy \
+             /usr/local/bin/linuxdeploy-plugin-qt \
+             /usr/local/bin/linuxdeploy-plugin-appimage \
+             /usr/local/bin/appimagetool
 
-RUN chmod 755 /entrypoint.sh /install-appimagekit.sh /install-linuxdeploy.sh /install-linuxdeploy-plugin-appimage.sh /install-linuxdeploy-qt.sh /usr/local/bin/linuxdeploy-plugin-conda.sh
-RUN /install-appimagekit.sh
-RUN /install-linuxdeploy.sh
-RUN /install-linuxdeploy-plugin-appimage.sh
-RUN /install-linuxdeploy-qt.sh
-RUN chmod +x /usr/local/bin/linuxdeploy-plugin-conda.sh
+# Allow git to inspect bind-mounted workspaces
+RUN git config --system --add safe.directory '*'
+
+# Let's not run as root
+RUN useradd -m builduser && passwd -d builduser
 
 USER builduser
 
-ENTRYPOINT ["/entrypoint.sh"]
+# Allow AppImages to run inside the container
+ENV APPIMAGE_EXTRACT_AND_RUN=1

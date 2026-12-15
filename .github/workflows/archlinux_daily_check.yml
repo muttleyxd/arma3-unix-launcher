@@ -21,7 +21,7 @@ jobs:
       pkgrel: ${{ steps.version.outputs.pkgrel }}
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
@@ -103,7 +103,7 @@ jobs:
     - name: Download previous package for version comparison
       if: steps.should_build.outputs.needed == 'true'
       continue-on-error: true
-      uses: dawidd6/action-download-artifact@v6
+      uses: dawidd6/action-download-artifact@v28
       with:
         workflow: archlinux_daily_check.yml
         name: archlinux-package
@@ -128,7 +128,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
@@ -170,14 +170,14 @@ jobs:
         echo "pkgver=${COMMIT_COUNT}.${COMMIT_SHORT}" >> $GITHUB_OUTPUT
 
     - name: Upload package as artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: archlinux-package
         path: "*.pkg.tar.*"
         retention-days: 90
 
     - name: Create/update release and upload packages
-      uses: xresloader/upload-to-github-release@v1
+      uses: xresloader/upload-to-github-release@v1.6.2
       env:
         GITHUB_TOKEN: ${{ secrets.actionrelease }}
       with:

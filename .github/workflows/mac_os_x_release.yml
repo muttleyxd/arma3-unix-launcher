@@ -1,12 +1,15 @@
 name: Mac OS X release deployment
 
 on:
+  pull_request:
+    branches: [ master ]
   push:
     branches: [ master ]
 
 jobs:
   build-and-deploy:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: arm64
@@ -15,7 +18,7 @@ jobs:
             runner: macos-26-intel
     runs-on: ${{ matrix.runner }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
     - name: Get version info
@@ -27,13 +30,20 @@ jobs:
         echo "commit_short=$COMMIT_SHORT" >> $GITHUB_OUTPUT
         echo "tag=commit-$COMMIT_COUNT" >> $GITHUB_OUTPUT
         echo "pkgver=${COMMIT_COUNT}.${COMMIT_SHORT}" >> $GITHUB_OUTPUT
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
     - name: install-dependencies
       run: |
-        brew install cmake qt@6 p7zip wget gpg
+        python -m pip install aqtinstall
+        aqt install-qt mac desktop 6.10.2 clang_64 \
+          --archives qtbase qtsvg \
+          -b https://mirrors.ocf.berkeley.edu/qt/ \
+          -O "$HOME/Qt"
     - name: make build directory
       run: mkdir build && cd build
     - name: cmake
-      run: cd build && cmake .. -DCPACK_GENERATOR=DragNDrop -DCMAKE_PREFIX_PATH="$(brew --prefix);$(brew --prefix qt@6)" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Werror" -DRUN_TESTS=ON -DDEVELOPER_MODE=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_OSX_SYSROOT=macosx
+      run: cd build && cmake .. -DCPACK_GENERATOR=DragNDrop -DCMAKE_PREFIX_PATH="$HOME/Qt/6.10.2/macos" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Werror" -DRUN_TESTS=ON -DDEVELOPER_MODE=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_OSX_SYSROOT=macosx
     - name: build
       run: cd build && make -j$(sysctl -n hw.ncpu)
     - name: run tests
@@ -45,7 +55,7 @@ jobs:
         mv arma3-unix-launcher-*.dmg arma3-unix-launcher-${{ steps.version.outputs.pkgver }}-mac_os_x-${{ matrix.arch }}.dmg
     - name: Create/update release and upload DMG
       if: github.ref == 'refs/heads/master'
-      uses: xresloader/upload-to-github-release@v1
+      uses: xresloader/upload-to-github-release@v1.6.2
       env:
         GITHUB_TOKEN: ${{ secrets.actionrelease }}
       with:
