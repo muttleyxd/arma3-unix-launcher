@@ -1,10 +1,12 @@
 #include "mod.hpp"
 
+#include <cctype>
 #include <filesystem>
 #include <iostream>
 #include <ranges>
 #include <regex>
 #include <string_view>
+#include <vector>
 
 #include <fmt/format.h>
 #include <fmt/ostream.h>
@@ -56,9 +58,28 @@ bool Mod::IsWorkshopMod(std::filesystem::path const &workshop_path) const
 
 std::string Mod::RemoveWhitespacesAndComments(std::string const &text)
 {
-    std::regex remove_whitespaces(R"(\s+(?=([^"]*"[^"]*")*[^"]*$))");
-    std::regex remove_comments(R"(\s+(?=([^"]*"[^"]*")*[^"]*$))");
-    return std::regex_replace(std::regex_replace(text, remove_comments, ""), remove_whitespaces, "");
+    // Linear-time equivalent of regex_replace(text, R"(\s+(?=([^"]*"[^"]*")*[^"]*$))", ""):
+    // drop whitespace that is followed by an even number of quotes (i.e. outside strings).
+    // std::regex recurses per character and overflows the stack on large files (e.g. license.cpp).
+    std::vector<bool> even_quotes_after(text.size() + 1);
+    bool even = true;
+    even_quotes_after[text.size()] = true;
+    for (size_t i = text.size(); i-- > 0;)
+    {
+        if (text[i] == '"')
+            even = !even;
+        even_quotes_after[i] = even;
+    }
+
+    std::string result;
+    result.reserve(text.size());
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        bool const is_space = std::isspace(static_cast<unsigned char>(text[i])) != 0;
+        if (!(is_space && even_quotes_after[i + 1]))
+            result += text[i];
+    }
+    return result;
 }
 
 void Mod::ParseCPP(std::string const &text)
